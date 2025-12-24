@@ -122,9 +122,44 @@ func CreateStudent(w http.ResponseWriter, r *http.Request) {
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /students/{id} [put]
 func UpdateStudent(w http.ResponseWriter, r *http.Request) {
-	
-	// Write your code here
+	studentID, err := getStudentIDFromHeader(r)
+	if err != nil {
+		log.Printf("Error extracting student-id: %v", err)
+		http.Error(w, "Invalid or missing student-id header", http.StatusBadRequest)
+		return
+	}
 
+	var s models.Student
+	if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+		log.Printf("Error decoding request body: %v", err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	query := `UPDATE student SET first_name=$1, last_name=$2, dob=$3, gender=$4, address_line1=$5, address_line2=$6, city=$7, contact_number=$8, contact_number_guardian=$9, supervisor_id=$10, remarks=$11, home_long=$12, home_lat=$13, employer_id=$14, check_in_time=$15, check_out_time=$16 WHERE id=$17`
+	result, err := database.DB.Exec(query, s.FirstName, s.LastName, s.DOB, s.Gender, s.AddressLine1, s.AddressLine2, s.City, s.ContactNumber, s.ContactNumberGuardian, s.SupervisorID, s.Remarks, s.HomeLong, s.HomeLat, s.EmployerID, s.CheckInTime, s.CheckOutTime, studentID)
+	if err != nil {
+		log.Printf("Error updating student with ID %d: %v", studentID, err)
+		http.Error(w, "Failed to update student", http.StatusInternalServerError)
+		return
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		log.Printf("Error getting rows affected: %v", err)
+		http.Error(w, "Failed to update student", http.StatusInternalServerError)
+		return
+	}
+
+	if rowsAffected == 0 {
+		http.Error(w, "Student not found", http.StatusNotFound)
+		return
+	}
+
+	s.ID = uint64(studentID)
+	log.Printf("Updated student with ID %d", studentID)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"data": s})
 }
 
 // DeleteStudent godoc
@@ -136,7 +171,33 @@ func UpdateStudent(w http.ResponseWriter, r *http.Request) {
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /students/{id} [delete]
 func DeleteStudent(w http.ResponseWriter, r *http.Request) {
-	
-	// Write your code here
+	studentID, err := getStudentIDFromHeader(r)
+	if err != nil {
+		log.Printf("Error extracting student-id: %v", err)
+		http.Error(w, "Invalid or missing student-id header", http.StatusBadRequest)
+		return
+	}
 
+	query := `DELETE FROM student WHERE id=$1`
+	result, err := database.DB.Exec(query, studentID)
+	if err != nil {
+		log.Printf("Error deleting student with ID %d: %v", studentID, err)
+		http.Error(w, "Failed to delete student", http.StatusInternalServerError)
+		return
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		log.Printf("Error getting rows affected: %v", err)
+		http.Error(w, "Failed to delete student", http.StatusInternalServerError)
+		return
+	}
+
+	if rowsAffected == 0 {
+		http.Error(w, "Student not found", http.StatusNotFound)
+		return
+	}
+
+	log.Printf("Deleted student with ID %d", studentID)
+	w.WriteHeader(http.StatusNoContent)
 }
